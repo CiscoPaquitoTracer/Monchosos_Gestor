@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Diálogo de confirmación (§2.7): toda acción que cambia datos lo usa.
 /// [peligro] = el botón de confirmar va en rojo (cancelar, eliminar, quitar pago).

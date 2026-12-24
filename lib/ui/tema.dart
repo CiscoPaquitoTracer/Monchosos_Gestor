@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colores de la marca, tomados del ícono. Diseño provisional: otro equipo hará el final.
 abstract final class Colores {
