@@ -544,5 +544,74 @@ BEGIN
 END $$;
 RESET ROLE;
 
+-- 13. Bitácora de auditoría -------------------------------------------------
+-- Un usuario del equipo registra, cambia y borra un gasto: todo queda con su nombre.
+INSERT INTO auth.users (id, email) VALUES ('11111111-1111-1111-1111-111111111111', 'equipo@prueba.com');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","email":"Equipo@Prueba.com","role":"authenticated","app_metadata":{"provider":"google"},"user_metadata":{"email_verified":true}}', true);
+CREATE TEMP TABLE prueba_gasto (id bigint) ON COMMIT DROP;
+GRANT ALL ON prueba_gasto TO authenticated;
+DO $$
+DECLARE g bigint;
+BEGIN
+    INSERT INTO gastos (categoria, monto) VALUES ('otro', 50) RETURNING id INTO g;
+    UPDATE gastos SET monto = 75 WHERE id = g;
+    UPDATE gastos SET monto = 75 WHERE id = g;   -- sin cambios reales: no se registra
+    DELETE FROM gastos WHERE id = g;
+    INSERT INTO prueba_gasto VALUES (g);
+    BEGIN
+        PERFORM 1 FROM interno.bitacora;
+        RAISE EXCEPTION 'La app no debería poder leer la bitácora';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+END $$;
+RESET ROLE;
+
+DO $$
+DECLARE g text := (SELECT id::text FROM prueba_gasto); b record;
+BEGIN
+    ASSERT (SELECT array_agg(operacion ORDER BY id) FROM interno.bitacora
+             WHERE tabla = 'gastos' AND registro_id = g) = ARRAY['alta', 'cambio', 'baja'],
+        'Se registran alta, un solo cambio y baja';
+    SELECT * INTO b FROM interno.bitacora WHERE tabla = 'gastos' AND registro_id = g AND operacion = 'cambio';
+    ASSERT b.usuario_id = '11111111-1111-1111-1111-111111111111' AND b.correo = 'equipo@prueba.com'
+       AND b.rol = 'authenticated' AND b.origen = 'directo', 'Queda quién hizo el cambio';
+    ASSERT b.antes = '{"monto": 50.00}' AND b.despues = '{"monto": 75.00}', 'Solo guarda lo que cambió';
+    ASSERT (SELECT antes ->> 'monto' FROM interno.bitacora
+             WHERE tabla = 'gastos' AND registro_id = g AND operacion = 'baja') = '75.00',
+        'La baja guarda cómo estaba el registro';
+
+    -- Lo que hacen otros triggers (inventario al vender) queda como automático.
+    ASSERT EXISTS (SELECT 1 FROM interno.bitacora WHERE tabla = 'insumos' AND origen = 'automatico'),
+        'El descuento de inventario se marca como automático';
+
+    -- Ni desde el panel se puede alterar.
+    BEGIN
+        UPDATE interno.bitacora SET correo = 'otro@gmail.com' WHERE registro_id = g;
+        RAISE EXCEPTION 'La bitácora no debería poder modificarse';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        DELETE FROM interno.bitacora WHERE registro_id = g;
+        RAISE EXCEPTION 'La bitácora no debería poder borrarse';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        TRUNCATE interno.bitacora;
+        RAISE EXCEPTION 'La bitácora no debería poder vaciarse';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    -- Todas las tablas de negocio están auditadas.
+    ASSERT NOT EXISTS (
+        SELECT 1 FROM pg_tables t
+         WHERE t.schemaname = 'public'
+           AND NOT EXISTS (SELECT 1 FROM pg_trigger g
+                            WHERE g.tgrelid = format('public.%I', t.tablename)::regclass
+                              AND g.tgname = 'auditoria')),
+        'Hay tablas sin auditoría';
+    RAISE NOTICE '✔ 13. Bitácora de auditoría';
+END $$;
+
 ROLLBACK;
 \echo 'Todas las pruebas pasaron ✅'
