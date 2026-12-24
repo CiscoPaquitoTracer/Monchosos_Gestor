@@ -72,6 +72,12 @@ DateTime inicioDelDia([DateTime? ahora]) {
   return DateTime(a.year, a.month, a.day);
 }
 
+/// true si [mes] es el mes en curso.
+bool esMesActual(DateTime mes) {
+  final hoy = DateTime.now();
+  return mes.year == hoy.year && mes.month == hoy.month;
+}
+
 /// "yyyy-MM-dd" (para los parámetros de las funciones de Supabase).
 String fechaIso(DateTime fecha) =>
     '${fecha.year.toString().padLeft(4, '0')}-'

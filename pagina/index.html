@@ -218,9 +218,9 @@
       <a class="descargar" href="app/">Abrir la app</a>
       <p class="nota">Para iPad, Chromebook, computadora o cualquier teléfono. Se agrega a la pantalla de inicio como una app.</p>
 
-      <!-- Jenkins sube a cada release una copia con nombre fijo (monchosos.apk): este enlace siempre baja la última. -->
+      <!-- El APK se publica en el repo Kotlin (Gestor_Hamburgueseria). Cada release lleva una copia con nombre fijo (monchosos.apk): este enlace siempre baja la última. -->
       <a class="secundario" id="descargar"
-         href="https://github.com/CiscoPaquitoTracer/Monchosos_Gestor/releases/latest/download/monchosos.apk">Descargar para Android (APK)</a>
+         href="https://github.com/CiscoPaquitoTracer/Gestor_Hamburgueseria/releases/latest/download/monchosos.apk">Descargar para Android (APK)</a>
       <p class="version" id="version" aria-live="polite">Buscando la versión más reciente</p>
     </section>
 
@@ -293,7 +293,7 @@
       const boton = document.getElementById('descargar');
       const version = document.getElementById('version');
       try {
-        const r = await fetch('https://api.github.com/repos/CiscoPaquitoTracer/Monchosos_Gestor/releases/latest');
+        const r = await fetch('https://api.github.com/repos/CiscoPaquitoTracer/Gestor_Hamburgueseria/releases/latest');
         if (!r.ok) throw new Error(r.status);
         const release = await r.json();
         const apk = release.assets.find(a => a.name === 'monchosos.apk')

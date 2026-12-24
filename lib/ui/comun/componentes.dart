@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../datos/formato.dart';
 import '../../estado/proveedores.dart';
 import '../tema.dart';
 
@@ -223,6 +224,40 @@ class SelectorCantidad extends StatelessWidget {
         onPressed: onMas,
         icon: const Icon(Icons.add),
         tooltip: 'Más',
+      ),
+    ],
+  );
+}
+
+/// ◀ Octubre 2026 ▶. No pasa del mes en curso.
+class SelectorMes extends StatelessWidget {
+  const SelectorMes({super.key, required this.mes, required this.onCambiar});
+
+  /// Primer día del mes que se ve.
+  final DateTime mes;
+  final ValueChanged<DateTime> onCambiar;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      IconButton(
+        tooltip: 'Mes anterior',
+        onPressed: () => onCambiar(DateTime(mes.year, mes.month - 1)),
+        icon: const Icon(Icons.keyboard_arrow_left),
+      ),
+      Expanded(
+        child: Text(
+          formatearMes(mes),
+          textAlign: TextAlign.center,
+          style: context.textos.titleMedium,
+        ),
+      ),
+      IconButton(
+        tooltip: 'Mes siguiente',
+        onPressed: esMesActual(mes)
+            ? null
+            : () => onCambiar(DateTime(mes.year, mes.month + 1)),
+        icon: const Icon(Icons.keyboard_arrow_right),
       ),
     ],
   );

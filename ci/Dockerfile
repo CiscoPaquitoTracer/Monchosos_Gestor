@@ -7,8 +7,8 @@
 FROM eclipse-temurin:21-jdk-jammy
 
 # Flutter fijo (el mismo que en la laptop: flutter --version).
-ARG FLUTTER_VERSION=3.47.6
-# Lo que pide Flutter 3.47 (FlutterExtension.kt): compileSdk 36, NDK 28.2. Algún plugin usa la 35.
+ARG FLUTTER_VERSION=3.50.4
+# Lo que pide Flutter 3.50 (FlutterExtension.kt): compileSdk 36, NDK 28.2. Algún plugin usa la 35.
 ARG ANDROID_PLATFORMS="platforms;android-36 platforms;android-35"
 ARG ANDROID_BUILD_TOOLS=36.0.0
 ARG ANDROID_NDK=28.2.13676358

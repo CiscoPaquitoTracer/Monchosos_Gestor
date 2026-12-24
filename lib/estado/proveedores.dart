@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../datos/gastos/gasto.dart';
 import '../datos/inventario/insumo.dart';
 import '../datos/menu/menu.dart';
 import '../datos/pedidos/pedido.dart';
@@ -35,6 +36,13 @@ final pronosticoRepoProvider = Provider(
 );
 final resumenRepoProvider = Provider(
   (ref) => ResumenRepositorio(ref.watch(supabaseProvider)),
+);
+
+final gastosRepoProvider = Provider(
+  (ref) => GastosRepositorio(
+    ref.watch(supabaseProvider),
+    ref.watch(resumenRepoProvider),
+  ),
 );
 
 // ---------------------------------------------------------------- Sesión
@@ -233,6 +241,28 @@ class PronosticoNotifier extends Sondeo<Pronostico> {
 final pronosticoProvider =
     NotifierProvider.autoDispose<PronosticoNotifier, Datos<Pronostico>>(
       PronosticoNotifier.new,
+    );
+
+/// Gastos y lo cobrado de un mes ((año, mes)). El otro teléfono también registra.
+class GastosNotifier extends Sondeo<BalanceGastos> {
+  GastosNotifier(this.mes);
+
+  final (int, int) mes;
+
+  @override
+  Duration get cada => const Duration(seconds: 30);
+
+  @override
+  String get origen => 'gastos';
+
+  @override
+  Future<BalanceGastos> consultar() =>
+      ref.read(gastosRepoProvider).delMes(DateTime(mes.$1, mes.$2));
+}
+
+final gastosProvider = NotifierProvider.autoDispose
+    .family<GastosNotifier, Datos<BalanceGastos>, (int, int)>(
+      GastosNotifier.new,
     );
 
 /// Precios y disponibilidad: se refrescan en toda la app cada 2 min (los cambia el otro

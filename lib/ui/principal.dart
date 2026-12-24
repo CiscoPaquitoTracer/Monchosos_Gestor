@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../avisos/aviso_reabasto.dart';
@@ -6,6 +6,7 @@ import '../estado/proveedores.dart';
 import '../remoto/autenticacion.dart';
 import 'comun/componentes.dart';
 import 'comun/confirmar.dart';
+import 'gastos/gastos.dart';
 import 'inicio/inicio.dart';
 import 'inventario/inventario.dart';
 import 'menu/menu_precios.dart';
@@ -18,6 +19,7 @@ enum Seccion {
   inicio('Inicio', Icons.home_outlined, Icons.home),
   pedidos('Pedidos', Icons.receipt_long_outlined, Icons.receipt_long),
   resumen('Resumen', Icons.bar_chart_outlined, Icons.bar_chart),
+  gastos('Gastos', Icons.payments_outlined, Icons.payments),
   inventario('Inventario', Icons.inventory_2_outlined, Icons.inventory_2),
   menu('Menú', Icons.restaurant_menu_outlined, Icons.restaurant_menu);
 
@@ -72,6 +74,7 @@ class _AppPrincipalState extends ConsumerState<AppPrincipal> {
           PantallaInicio(),
           PantallaPedidos(),
           PantallaResumen(),
+          PantallaGastos(),
           PantallaInventario(),
           PantallaMenu(),
         ],
