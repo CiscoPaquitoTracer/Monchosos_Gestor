@@ -1,8 +1,10 @@
 # Configurar Jenkins (CI/CD)
 
-En este repo **todo el CI/CD corre en Jenkins**: no hay GitHub Actions. GitHub queda como repositorio, con PRs, reglas de ramas, auto-merge, Dependabot y Releases (el APK). La página de descarga y la PWA viven en **Cloudflare Pages**, en una cuenta aparte del repo.
+En este repo **todo el CI/CD corre en Jenkins**: no hay GitHub Actions. GitHub queda como repositorio, con PRs, reglas de ramas, auto-merge y Dependabot. La página de descarga y la PWA viven en **Cloudflare Pages**, en una cuenta aparte del repo.
 
-Esta guía junta los pasos que hay que hacer **a mano** para que Jenkins pruebe cada PR (incluidos los de Dependabot) y genere el **release firmado** y la página de descarga en `main`.
+Esta guía junta los pasos que hay que hacer **a mano** para que Jenkins pruebe cada PR (incluidos los de Dependabot) y publique la página y la PWA en `main`.
+
+**Este repo no publica APK.** El de Android sale del repo Kotlin ([Gestor_Hamburgueseria](https://github.com/CiscoPaquitoTracer/Gestor_Hamburgueseria/releases)) y la página de descarga enlaza ahí.
 
 ## Cómo está armado
 
@@ -24,15 +26,13 @@ GitHub ◄── Jenkins revisa cada 5 min ── Jenkins (infra/jenkins, Docker
 | Seguridad | Siempre | Gitleaks (secretos), mobsfscan (Android) y osv-scanner (`pubspec.lock`) |
 | Build Debug | Siempre | `flutter build apk --debug` (se archiva el APK) |
 | Build Web | Siempre | `flutter build web` de la PWA (iPad, Chromebook, navegador) |
-| Build Release | `main` con la llave | APK y AAB firmados, versión `2.0.<build>` con build-number `100 + build` |
-| Publicar en GitHub | `main` con la llave | Release `v2.0.<build>` con `monchosos-2.0.<build>.apk` y `monchosos.apk` |
 | Desplegar web | PRs y `main`, si existen las credenciales de Cloudflare | Sube a Cloudflare Pages la página (`/`) y la PWA (`/app/`). PR → URL de prueba `pr-N.monchosos.pages.dev`; `main` → producción `monchosos.pages.dev` |
 
 **iPad y Chromebook usan la PWA** (`https://monchosos.pages.dev/app/`): no hace falta App Store, TestFlight, Mac ni licencias. No hay build nativo de iOS en el CI.
 
 El resultado llega al PR como el check **`continuous-integration/jenkins/pr-merge`**. Es el **único** check obligatorio.
 
-**Importante:** si la laptop o Docker Desktop están apagados, no corre el CI: no se puede fusionar nada y no sale ningún release.
+**Importante:** si la laptop o Docker Desktop están apagados, no corre el CI: no se puede fusionar nada ni desplegar la web.
 
 ## 1. Levantar Jenkins
 
@@ -70,20 +70,15 @@ En **Manage Jenkins → Credentials → System → Global credentials → Add Cr
 
 | ID | Tipo | Contenido |
 |---|---|---|
-| `android-keystore` | Secret file | El `.jks` de la llave de release (**la misma** de la app Kotlin) |
-| `keystore-password` | Secret text | Contraseña del keystore |
-| `key-alias` | Secret text | `monchosos` |
-| `key-password` | Secret text | Contraseña de la llave |
 | `google-web-client-id` | Secret text | ID de cliente web de Google (`…apps.googleusercontent.com`) |
 | `supabase-url` | Secret text | `https://<proyecto>.supabase.co` |
 | `supabase-publishable-key` | Secret text | Llave `sb_publishable_…`. **Nunca** la `service_role`/`secret` |
-| `github-token` | Username with password | Usuario de GitHub + token con **Contents: Read and write** en este repo |
+| `github-token` | Username with password | Usuario de GitHub + token con **Contents: Read** y **Commit statuses: Read and write** en este repo |
 | `cloudflare-api-token` | Secret text | Token de Cloudflare con permiso **Cloudflare Pages: Edit** (ver paso 6) |
 | `cloudflare-account-id` | Secret text | *Account ID* de Cloudflare (ver paso 6) |
 
-- Si `github-token` es un token *fine-grained*, agrégale el repo `Monchosos_Gestor` en GitHub → Settings → Developer settings → Personal access tokens. Sin eso, Jenkins no ve el repo, no manda el check a los PRs y no puede crear releases.
-- Mientras no exista `android-keystore`, el build de `main` **omite** el release (lo avisa en el log) y queda en verde.
-- **La llave tiene que ser la misma de la app Kotlin.** Si cambia, los teléfonos no aceptan la actualización.
+- Si `github-token` es un token *fine-grained*, agrégale el repo `Monchosos_Gestor` en GitHub → Settings → Developer settings → Personal access tokens. Sin eso, Jenkins no ve el repo ni manda el check a los PRs.
+- La llave de firma de Android (`android-keystore`) solo la usa el job del repo Kotlin. **No la borres de Jenkins.**
 
 ## 4. Crear el job `monchosos-flutter`
 
@@ -99,7 +94,7 @@ docker compose restart jenkins
 
 En una instalación nueva, la imagen lo copia sola la primera vez.
 
-El job de Kotlin (`monchosos`) y este comparten el único ejecutor y hacen fila. Cuando se retire el proyecto Kotlin, borra su job.
+El job de Kotlin (`monchosos`) y este comparten el único ejecutor y hacen fila. El de Kotlin es el que firma y publica el APK.
 
 ## 5. Reglas de ramas en GitHub
 
@@ -152,8 +147,7 @@ El APK de Android sigue usando el login nativo y no necesita nada de esto.
 | El primer build tarda mucho | Normal: construye la imagen y descarga Gradle y paquetes. Los cachés quedan en `jenkins_home/caches/monchosos-flutter` |
 | La etapa Base de datos no conecta | Desde el contenedor de build la base está en `host.docker.internal:54322`, no en `127.0.0.1` |
 | El PR se queda esperando el check | Jenkins apagado, `github-token` sin acceso al repo, o el nombre del check en la regla no coincide |
-| El release no inicia sesión con Google | Falta registrar el SHA-1 de la llave en Google Cloud |
-| El release no se conecta a Supabase | Faltan `supabase-url` o `supabase-publishable-key` |
+| La app no se conecta a Supabase | Faltan `supabase-url` o `supabase-publishable-key` |
 | En la PWA, Google dice `redirect_uri_mismatch` o regresa sin sesión | Falta el paso 7 (Redirect URLs en Supabase, Client Secret o el callback en Google Cloud) |
 | Desplegar web: `Authentication error` | El token no tiene **Cloudflare Pages: Edit** o `cloudflare-account-id` no es de esa cuenta |
 | La PWA no muestra la versión nueva | Cierra la app por completo y vuelve a abrirla (`pagina/_headers` hace que siempre pregunte por la versión nueva) |

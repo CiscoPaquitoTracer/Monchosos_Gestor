@@ -2,8 +2,8 @@
 //
 // En cada PR: análisis, pruebas, base de datos (si aplica), seguridad, APK debug, PWA y una
 //             URL de prueba en Cloudflare Pages.
-// En main:    además, el APK firmado, el release en GitHub y la página + PWA en producción
-//             (Cloudflare Pages). iPad y Chromebook usan la PWA (sin App Store ni licencias).
+// En main:    además, la página + PWA en producción (Cloudflare Pages).
+// Aquí NO se publica APK: el de Android sale del repo Kotlin (Gestor_Hamburgueseria).
 // El resultado llega al PR como el check continuous-integration/jenkins/pr-merge.
 //
 // Guía: docs/CI_SETUP.md. Ojo: dentro de sh '''…''' NO se usan barras invertidas para
@@ -26,11 +26,6 @@ pipeline {
         PUB_CACHE = "${CACHES}/pub"
         GRADLE_USER_HOME = "${CACHES}/gradle"
         GRADLE_OPTS = '-Dorg.gradle.daemon=false'
-        REPO = 'CiscoPaquitoTracer/Monchosos_Gestor'
-        // Primera versión Flutter: 2.0.N con build-number > 8 (la última Kotlin fue la v1.0.8,
-        // versionCode 8), para que se instale encima como actualización.
-        BUILD_NAME = "2.0.${BUILD_NUMBER}"
-        BUILD_NUMBER_APP = "${100 + (BUILD_NUMBER as int)}"
         GITLEAKS_IMAGEN = 'zricethezav/gitleaks:v8.30.1'
         WRANGLER_SEND_METRICS = 'false'
         CF_PROYECTO = 'monchosos'
@@ -136,66 +131,6 @@ pipeline {
             }
         }
 
-        stage('Build Release') {
-            when {
-                allOf {
-                    branch 'main'
-                    // Sin la llave en Jenkins se omite el release (main queda en verde y lo avisa).
-                    expression { hayLlaveDeRelease() }
-                }
-            }
-            steps {
-                withCredentials([
-                    file(credentialsId: 'android-keystore', variable: 'KEYSTORE_FILE'),
-                    string(credentialsId: 'keystore-password', variable: 'KEYSTORE_PASSWORD'),
-                    string(credentialsId: 'key-alias', variable: 'KEY_ALIAS'),
-                    string(credentialsId: 'key-password', variable: 'KEY_PASSWORD'),
-                ]) {
-                    // La MISMA llave que la app Kotlin: si cambia, los teléfonos no aceptan la actualización.
-                    sh '''
-                        set -eu
-                        printf 'storeFile=%s\\nstorePassword=%s\\nkeyAlias=%s\\nkeyPassword=%s\\n' "$KEYSTORE_FILE" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
-                        flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER_APP" --dart-define-from-file=env.json
-                        flutter build apk --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER_APP" --dart-define-from-file=env.json
-                    '''
-                }
-                archiveArtifacts artifacts: 'build/app/outputs/bundle/release/*.aab, build/app/outputs/flutter-apk/app-release.apk',
-                    fingerprint: true
-            }
-            post {
-                always {
-                    sh 'rm -f android/key.properties'
-                }
-            }
-        }
-
-        // CD: cada build de main con llave se publica como release de GitHub (tag v2.0.N) con el APK
-        // firmado. La página de descarga apunta a releases/latest/download/monchosos.apk.
-        stage('Publicar en GitHub') {
-            when {
-                allOf {
-                    branch 'main'
-                    expression { hayLlaveDeRelease() }
-                }
-            }
-            steps {
-                withCredentials([usernamePassword(credentialsId: 'github-token',
-                        usernameVariable: 'GH_USUARIO', passwordVariable: 'GH_TOKEN')]) {
-                    sh '''
-                        set -eu
-                        APK="monchosos-$BUILD_NAME.apk"
-                        cp build/app/outputs/flutter-apk/app-release.apk "$APK"
-                        printf '{"tag_name": "v%s", "target_commitish": "%s", "name": "Monchosos %s", "make_latest": "true", "body": "APK firmado por Jenkins (build %s de main)."}' "$BUILD_NAME" "$GIT_COMMIT" "$BUILD_NAME" "$BUILD_NUMBER" > release-pedido.json
-                        curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" --data @release-pedido.json -o release.json "https://api.github.com/repos/$REPO/releases"
-                        ID=$(grep -m1 -o '"id": *[0-9]*' release.json | grep -o '[0-9]*$')
-                        curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" --data-binary @"$APK" -o /dev/null "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$APK"
-                        curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" --data-binary @"$APK" -o /dev/null "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=monchosos.apk"
-                        echo "Publicado: https://github.com/$REPO/releases/tag/v$BUILD_NAME"
-                    '''
-                }
-            }
-        }
-
         // Cloudflare Pages (cuenta propia, fuera de GitHub): página de descarga en / y PWA en /app/.
         //   PR-N → URL de prueba https://pr-n.monchosos.pages.dev (para revisarla antes de fusionar)
         //   main → producción   https://monchosos.pages.dev (o el dominio que se le asigne)
@@ -219,17 +154,6 @@ pipeline {
                 }
             }
         }
-    }
-}
-
-/** true si la credencial de la llave de release existe en Jenkins; si no, lo avisa en el log. */
-def hayLlaveDeRelease() {
-    try {
-        withCredentials([file(credentialsId: 'android-keystore', variable: 'KEYSTORE_FILE')]) { }
-        return true
-    } catch (err) {
-        echo 'Sin la credencial android-keystore: se omite el release (ver docs/CI_SETUP.md).'
-        return false
     }
 }
 

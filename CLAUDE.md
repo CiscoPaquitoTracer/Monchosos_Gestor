@@ -1,0 +1,54 @@
+# Monchosos Gestor: contexto del proyecto
+
+App en Flutter para administrar la hamburguesería "Monchosos" (Xochitepec, Morelos): pedidos, cobros, inventario, pronóstico y resumen de ventas. La usa una pareja, sin roles; abren de viernes a domingo.
+
+Reemplaza a la app Kotlin [Gestor_Hamburgueseria](https://github.com/CiscoPaquitoTracer/Gestor_Hamburgueseria), que es el repo de referencia. **Las dos apps comparten la misma base de datos de producción en Supabase.**
+
+## Plataformas
+
+- **iPad, Chromebook y navegador:** PWA en `/app/`. Es lo que se publica desde este repo.
+- **Android:** el APK que se distribuye es el de la app Kotlin, desde los releases de su repo. Aquí Jenkins solo compila uno de prueba (debug) para comprobar que Android no se rompa.
+- La carpeta `ios/` existe, pero no hay build nativo de iOS en el CI.
+
+## Estructura
+
+| Carpeta | Contenido |
+|---|---|
+| `lib/datos/` | Modelos y lógica pura, con pruebas en `test/`. Dinero en centavos (`int`) |
+| `lib/remoto/` | Configuración, login con Google y repositorios de Supabase |
+| `lib/estado/` | Proveedores de Riverpod |
+| `lib/ui/` | Pantallas: login, inicio, pedidos, resumen, gastos, inventario, menú |
+| `lib/avisos/` | Aviso diario de reabasto (solo Android) |
+| `supabase/` | Migraciones y pruebas de la base de datos ([README](supabase/README.md)) |
+| `ci/`, `infra/jenkins/`, `Jenkinsfile` | CI/CD, solo con Jenkins ([guía](docs/CI_SETUP.md)) |
+| `pagina/` | Página de descarga |
+
+La estructura del menú (combos, categorías) está en `lib/datos/menu/menu.dart`; los precios y la disponibilidad vienen de Supabase.
+
+## Comandos
+
+```bash
+flutter pub get
+flutter run --dart-define-from-file=env.json   # env.json: copia de env.example.json con valores
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze
+flutter test
+```
+
+## Convenciones
+
+- Todo en español: código, commits y documentación.
+- Commits con prefijo `[ADD]`, `[FIX]`, `[DOC]` o `[CONF]`. **Sin `Co-Authored-By` de Claude ni "Generated with Claude Code"**, tampoco en los PRs.
+- Commit y push solo cuando Francisco lo pida.
+- Ramas: `francisco` → PR → `develop` → PR → `main`. `main` y `develop` solo cambian por PR.
+- Pedir permiso antes de cambiar datos o esquema en producción (`supabase db push`, `update`).
+- Nunca editar una migración ya aplicada: crear una nueva. Las tablas nuevas llevan RLS `equipo_todo`, `REVOKE … FROM anon`, `SELECT interno.auditar('tabla');` (bitácora) y su prueba en `supabase/tests/pruebas.sql`.
+- El repo es público: nada de credenciales, correos, Excels ni datos del negocio.
+- Los widgets de Material se importan de `package:material_ui/material_ui.dart`, no de `package:flutter/material.dart` (obsoleto).
+- Flutter va en la misma versión en la laptop y en `ci/Dockerfile`.
+
+## Pendientes
+
+- Primer despliegue web (ver `docs/CI_SETUP.md`, pasos 3, 6 y 7).
+- Costos y recetas reales: las recetas actuales son de ejemplo.
+- Captura de compras, corte de caja por turno, e imágenes del menú.
