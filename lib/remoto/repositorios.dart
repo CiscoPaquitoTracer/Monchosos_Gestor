@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../datos/formato.dart';
+import '../datos/gastos/gasto.dart';
 import '../datos/inventario/insumo.dart';
 import '../datos/menu/menu.dart';
 import '../datos/pedidos/pedido.dart';
@@ -345,4 +346,37 @@ class ResumenRepositorio {
     );
     return Resumen.desdeJson((j as Map).cast<String, dynamic>());
   }
+}
+
+/// Gastos (tabla gastos). Quién registró cada uno lo pone la base de datos (registrado_por)
+/// y la bitácora de auditoría guarda cada cambio (migración 011).
+class GastosRepositorio {
+  const GastosRepositorio(this._db, this._resumen);
+
+  final SupabaseClient _db;
+  final ResumenRepositorio _resumen;
+
+  /// [mes] = cualquier día del mes. Lo cobrado sale del mismo cálculo que el Resumen.
+  Future<BalanceGastos> delMes(DateTime mes) async {
+    final desde = DateTime(mes.year, mes.month);
+    final hasta = DateTime(mes.year, mes.month + 1);
+    final gastos = _db
+        .from('gastos')
+        .select('id, fecha, categoria, descripcion, monto, metodo_pago')
+        .gte('fecha', desde.toUtc().toIso8601String())
+        .lt('fecha', hasta.toUtc().toIso8601String())
+        .order('fecha', ascending: false)
+        .order('id', ascending: false);
+    final (filas, resumen) = await (gastos, _resumen.delMes(desde)).wait;
+    return BalanceGastos(
+      cobrado: resumen.cobrado,
+      gastos: [for (final f in filas) Gasto.desdeFila(f)],
+    );
+  }
+
+  Future<void> guardar(Gasto g) => g.id == 0
+      ? _db.from('gastos').insert(g.aFila())
+      : _db.from('gastos').update(g.aFila()).eq('id', g.id);
+
+  Future<void> eliminar(Gasto g) => _db.from('gastos').delete().eq('id', g.id);
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../datos/formato.dart';
@@ -29,14 +29,6 @@ class PantallaResumen extends ConsumerStatefulWidget {
 class _PantallaResumenState extends ConsumerState<PantallaResumen> {
   DateTime _mes = DateTime(DateTime.now().year, DateTime.now().month);
 
-  bool get _esMesActual {
-    final hoy = DateTime.now();
-    return _mes.year == hoy.year && _mes.month == hoy.month;
-  }
-
-  void _mover(int delta) =>
-      setState(() => _mes = DateTime(_mes.year, _mes.month + delta));
-
   @override
   Widget build(BuildContext context) {
     final clave = (_mes.year, _mes.month);
@@ -50,26 +42,9 @@ class _PantallaResumenState extends ConsumerState<PantallaResumen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Mes anterior',
-                      onPressed: () => _mover(-1),
-                      icon: const Icon(Icons.keyboard_arrow_left),
-                    ),
-                    Expanded(
-                      child: Text(
-                        formatearMes(_mes),
-                        textAlign: TextAlign.center,
-                        style: context.textos.titleMedium,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Mes siguiente',
-                      onPressed: _esMesActual ? null : () => _mover(1),
-                      icon: const Icon(Icons.keyboard_arrow_right),
-                    ),
-                  ],
+                SelectorMes(
+                  mes: _mes,
+                  onCambiar: (m) => setState(() => _mes = m),
                 ),
                 const SizedBox(height: 8),
                 switch (resumen) {
