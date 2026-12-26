@@ -7,7 +7,7 @@ Reemplaza a la app Kotlin [Gestor_Hamburgueseria](https://github.com/CiscoPaquit
 ## Plataformas
 
 - **iPad, Chromebook y navegador:** PWA en `/app/`.
-- **Android:** APK firmado (`com.monchosos.app`) que Jenkins publica en los releases de este repo desde `main`. Tiene que usar **la misma llave** que la app Kotlin, para instalarse encima. Hasta el primer release, la página de descarga ofrece el APK de Kotlin.
+- **Android:** APK firmado (`com.monchosos.app`) que Jenkins publica en los releases de este repo desde `main`. La llave de la app Kotlin se perdió; desde la 2.0 se usa **una nueva, que no debe cambiar**. Quien tenga la 1.0.8 o anterior desinstala una vez (los datos están en Supabase). Hasta el primer release, la página de descarga ofrece el APK de Kotlin.
 - La carpeta `ios/` existe, pero no hay build nativo de iOS en el CI.
 
 ## Estructura

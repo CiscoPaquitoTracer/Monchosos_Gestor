@@ -27,8 +27,7 @@ pipeline {
         GRADLE_USER_HOME = "${CACHES}/gradle"
         GRADLE_OPTS = '-Dorg.gradle.daemon=false'
         REPO = 'CiscoPaquitoTracer/Monchosos_Gestor'
-        // Primera versión Flutter: 2.0.N con build-number > 8 (la última Kotlin fue la v1.0.8,
-        // versionCode 8), para que se instale encima como actualización.
+        // Versiones Flutter: 2.0.N con build-number 100 + N (la última Kotlin fue la v1.0.8).
         BUILD_NAME = "2.0.${BUILD_NUMBER}"
         BUILD_NUMBER_APP = "${100 + (BUILD_NUMBER as int)}"
         GITLEAKS_IMAGEN = 'zricethezav/gitleaks:v8.30.1'
@@ -151,7 +150,7 @@ pipeline {
                     string(credentialsId: 'key-alias', variable: 'KEY_ALIAS'),
                     string(credentialsId: 'key-password', variable: 'KEY_PASSWORD'),
                 ]) {
-                    // La MISMA llave que la app Kotlin: si cambia, los teléfonos no aceptan la actualización.
+                    // Siempre la misma llave: si cambia, los teléfonos no aceptan la actualización.
                     sh '''
                         set -eu
                         printf 'storeFile=%s\\nstorePassword=%s\\nkeyAlias=%s\\nkeyPassword=%s\\n' "$KEYSTORE_FILE" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties

@@ -70,7 +70,7 @@ En **Manage Jenkins → Credentials → System → Global credentials → Add Cr
 
 | ID | Tipo | Contenido |
 |---|---|---|
-| `android-keystore` | Secret file | El `.jks` de la llave de release (**la misma** de la app Kotlin) |
+| `android-keystore` | Secret file | El `.jks` de la llave de release (`monchosos-release.jks`) |
 | `keystore-password` | Secret text | Contraseña del keystore |
 | `key-alias` | Secret text | `monchosos` |
 | `key-password` | Secret text | Contraseña de la llave |
@@ -83,7 +83,7 @@ En **Manage Jenkins → Credentials → System → Global credentials → Add Cr
 
 - Si `github-token` es un token *fine-grained*, agrégale el repo `Monchosos_Gestor` en GitHub → Settings → Developer settings → Personal access tokens. Sin eso, Jenkins no ve el repo, no manda el check a los PRs y no puede crear releases.
 - Mientras no exista `android-keystore`, el build de `main` **omite** el release (lo avisa en el log) y queda en verde.
-- **La llave tiene que ser la misma de la app Kotlin.** Si cambia, los teléfonos no aceptan la actualización. Guarda una copia del `.jks` y su contraseña fuera de Jenkins.
+- **La llave no debe cambiar:** si cambia, los teléfonos no aceptan la actualización y hay que desinstalar. Ya pasó una vez: la de la app Kotlin se perdió, así que quien tenga la 1.0.8 o anterior desinstala una vez para instalar la 2.0. Guarda una copia del `.jks` y su contraseña fuera de Jenkins.
 
 ## 4. Crear el job `monchosos-flutter`
 
@@ -99,7 +99,7 @@ docker compose restart jenkins
 
 En una instalación nueva, la imagen lo copia sola la primera vez.
 
-El job de Kotlin (`monchosos`) y este comparten el único ejecutor y hacen fila. Cuando se retire el proyecto Kotlin, borra su job.
+Si también está el job de Kotlin (`monchosos`), los dos comparten el único ejecutor y hacen fila.
 
 ## 5. Reglas de ramas en GitHub
 
