@@ -2,7 +2,7 @@
 
 App para llevar el día a día de **Monchosos**: pedidos, cobros, inventario, pronóstico de compras y resumen de ventas. Usa la misma base de datos en Supabase que la versión en Kotlin, [Gestor_Hamburgueseria](https://github.com/CiscoPaquitoTracer/Gestor_Hamburgueseria).
 
-Se publica como **PWA instalable** para iPad, Chromebook y navegador. El **APK de Android** se descarga de los [releases del repo Kotlin](https://github.com/CiscoPaquitoTracer/Gestor_Hamburgueseria/releases).
+Una sola base de código para **Android** (APK firmado) y para **iPad, Chromebook y navegador** (PWA instalable).
 
 ## Cómo correrlo
 
@@ -23,10 +23,10 @@ flutter test
 
 ## Estado
 
-La app ya tiene login con Google, Inicio, Pedidos, Resumen, Gastos, Inventario y Menú. Falta publicar la primera versión web.
+La app ya tiene login con Google, Inicio, Pedidos, Resumen, Gastos, Inventario y Menú. Falta publicar la primera versión.
 
 ## Documentación
 
 - [CLAUDE.md](CLAUDE.md): arquitectura, convenciones y pendientes.
-- [docs/CI_SETUP.md](docs/CI_SETUP.md): Jenkins y despliegue web.
+- [docs/CI_SETUP.md](docs/CI_SETUP.md): Jenkins, releases y despliegue web.
 - [supabase/README.md](supabase/README.md): base de datos.

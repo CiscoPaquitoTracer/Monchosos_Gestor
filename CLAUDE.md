@@ -6,8 +6,8 @@ Reemplaza a la app Kotlin [Gestor_Hamburgueseria](https://github.com/CiscoPaquit
 
 ## Plataformas
 
-- **iPad, Chromebook y navegador:** PWA en `/app/`. Es lo que se publica desde este repo.
-- **Android:** el APK que se distribuye es el de la app Kotlin, desde los releases de su repo. Aquí Jenkins solo compila uno de prueba (debug) para comprobar que Android no se rompa.
+- **iPad, Chromebook y navegador:** PWA en `/app/`.
+- **Android:** APK firmado (`com.monchosos.app`) que Jenkins publica en los releases de este repo desde `main`. Tiene que usar **la misma llave** que la app Kotlin, para instalarse encima. Hasta el primer release, la página de descarga ofrece el APK de Kotlin.
 - La carpeta `ios/` existe, pero no hay build nativo de iOS en el CI.
 
 ## Estructura
@@ -45,10 +45,11 @@ flutter test
 - Nunca editar una migración ya aplicada: crear una nueva. Las tablas nuevas llevan RLS `equipo_todo`, `REVOKE … FROM anon`, `SELECT interno.auditar('tabla');` (bitácora) y su prueba en `supabase/tests/pruebas.sql`.
 - El repo es público: nada de credenciales, correos, Excels ni datos del negocio.
 - Los widgets de Material se importan de `package:material_ui/material_ui.dart`, no de `package:flutter/material.dart` (obsoleto).
+- Antes de pasar a `main`, probar el APK firmado en un teléfono real.
 - Flutter va en la misma versión en la laptop y en `ci/Dockerfile`.
 
 ## Pendientes
 
-- Primer despliegue web (ver `docs/CI_SETUP.md`, pasos 3, 6 y 7).
+- Primer release del APK y primer despliegue web (ver `docs/CI_SETUP.md`, pasos 3, 6 y 7).
 - Costos y recetas reales: las recetas actuales son de ejemplo.
 - Captura de compras, corte de caja por turno, e imágenes del menú.
