@@ -2,7 +2,16 @@
 
 App en Flutter para administrar la hamburguesería "Monchosos" (Xochitepec, Morelos): pedidos, cobros, inventario, pronóstico y resumen de ventas. La usa una pareja, sin roles; abren de viernes a domingo.
 
-Reemplaza a la app Kotlin [Gestor_Hamburgueseria](https://github.com/CiscoPaquitoTracer/Gestor_Hamburgueseria), que es el repo de referencia. **Las dos apps comparten la misma base de datos de producción en Supabase.**
+Reemplaza a la app Kotlin [Gestor_Hamburgueseria](https://github.com/CiscoPaquitoTracer/Gestor_Hamburgueseria), que es el repo de referencia.
+
+**Hay dos bases de datos en Supabase, una por ambiente:**
+
+| Ambiente | Proyecto de Supabase | PWA | Datos |
+|---|---|---|---|
+| Producción | Monchosos Producción | `monchosos.pages.dev/app/` | Los reales del negocio |
+| Pruebas | Monchosos Pruebas | `pruebas.monchosos.pages.dev/app/` | De prueba (la base original) |
+
+La versión de pruebas se compila con `ENTORNO=pruebas` y muestra una franja amarilla. **La app Kotlin (1.0.8) sigue conectada a la base de pruebas.** Toda migración nueva va primero a pruebas y después a producción. En producción no se cargan los catálogos de ejemplo (insumos, proveedores, recetas, préstamos, activos).
 
 ## Plataformas
 

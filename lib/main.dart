@@ -8,6 +8,7 @@ import 'datos/formato.dart';
 import 'estado/proveedores.dart';
 import 'remoto/config.dart';
 import 'ui/comun/componentes.dart';
+import 'ui/comun/franja_pruebas.dart';
 import 'ui/login/login.dart';
 import 'ui/principal.dart';
 import 'ui/tema.dart';
@@ -45,6 +46,9 @@ class MonchososApp extends StatelessWidget {
     locale: const Locale('es', 'MX'),
     supportedLocales: const [Locale('es', 'MX')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    builder: Config.esPruebas
+        ? (_, child) => FranjaPruebas(child: child!)
+        : null,
     home: Config.completa ? const _SegunSesion() : const _SinConfiguracion(),
   );
 }

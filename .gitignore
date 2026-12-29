@@ -62,6 +62,8 @@ output-metadata.json
 # Configuración local y credenciales: NUNCA se suben
 local.properties
 env.json
+env.pruebas.json
+env.produccion.json
 android/key.properties
 keystore.properties
 *.jks

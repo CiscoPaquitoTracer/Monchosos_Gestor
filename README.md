@@ -6,7 +6,7 @@ Una sola base de código para **Android** (APK firmado) y para **iPad, Chromeboo
 
 ## Cómo correrlo
 
-1. Copia `env.example.json` como `env.json` y llena los valores (git lo ignora). `GOOGLE_IOS_CLIENT_ID` puede quedar vacío.
+1. Copia `env.example.json` como `env.json` y llena los valores (git lo ignora). `GOOGLE_IOS_CLIENT_ID` puede quedar vacío. En la laptop se usa la base de **pruebas** con `ENTORNO` en `pruebas` (franja amarilla); vacío es producción.
 2. Ejecuta:
 
 ```bash
