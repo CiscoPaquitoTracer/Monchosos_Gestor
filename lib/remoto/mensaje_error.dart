@@ -28,6 +28,7 @@ String mensajeDeError(Object e) {
         e.code == '42501') {
       return mensajeSinPermiso;
     }
+    if (e.code == '23505') return 'Ya existe uno con ese nombre.';
     return m.isEmpty ? 'Error del servidor' : m;
   }
   if (e is AuthException) return e.message;

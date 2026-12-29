@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 /// Menú de Monchosos. Aquí vive la ESTRUCTURA (combos, descripciones, categorías); los
-/// PRECIOS y la disponibilidad mandan desde Supabase (ver [Menu.actualizar] y
-/// MenuRepositorio). Los precios de este archivo solo se usan mientras carga o sin internet.
+/// PRECIOS, la disponibilidad y los productos que se crean en la app vienen de Supabase
+/// (ver [Menu.actualizar] y MenuRepositorio). Los precios de este archivo solo se usan mientras carga o sin internet.
 /// Los precios van en CENTAVOS.
 
 /// [db] = nombre de la categoría en Supabase (tabla categorias_menu).
@@ -32,6 +32,8 @@ class PrecioDb {
     required this.precio,
     required this.activo,
     this.variantes = const [],
+    this.descripcion = '',
+    this.conReceta = const {},
   });
 
   final int id;
@@ -40,6 +42,10 @@ class PrecioDb {
   final int? precio;
   final bool activo;
   final List<VarianteDb> variantes;
+  final String descripcion;
+
+  /// Ver [ProductoMenu.conReceta].
+  final Set<int> conReceta;
 }
 
 class VarianteDb {
@@ -116,7 +122,23 @@ class ProductoMenu {
     this.grupos = const [],
     this.activo = true,
     this.dbId = 0,
+    this.creadoEnApp = false,
+    this.conReceta = const {},
   });
+
+  /// Producto que se creó desde la app: no está en este archivo, solo en Supabase.
+  factory ProductoMenu.deDb(CategoriaMenu categoria, PrecioDb f) =>
+      ProductoMenu(
+        'db-${f.id}',
+        categoria,
+        f.nombre,
+        precio: f.precio,
+        descripcion: f.descripcion,
+        activo: f.activo,
+        dbId: f.id,
+        creadoEnApp: true,
+        conReceta: f.conReceta,
+      );
 
   final String id;
   final CategoriaMenu categoria;
@@ -133,6 +155,16 @@ class ProductoMenu {
   /// false = "no disponible hoy": no aparece al tomar pedidos.
   final bool activo;
   final int dbId;
+
+  /// Solo a estos se les cambia el nombre: los demás se empatan con Supabase por nombre.
+  final bool creadoEnApp;
+
+  /// Para qué tamaños (id en Supabase) hay insumos asignados; 0 = para todo el producto.
+  final Set<int> conReceta;
+
+  /// Si al venderlo se descuentan insumos.
+  bool descuentaInsumos(Variante? v) =>
+      conReceta.contains(0) || (v != null && conReceta.contains(v.dbId));
 
   bool get esCombo => grupos.isNotEmpty;
 
@@ -169,6 +201,7 @@ class ProductoMenu {
     grupos: grupos,
     activo: fila.activo,
     dbId: fila.id,
+    conReceta: fila.conReceta,
   );
 }
 
@@ -514,28 +547,43 @@ abstract final class Menu {
 
   static List<ProductoMenu> get productos => catalogo.value;
 
-  static final Set<String> _nombresRepetidos = () {
+  static Set<String> _nombresRepetidos = _repetidosEn(_base);
+
+  static Set<String> _repetidosEn(List<ProductoMenu> lista) {
     final cuenta = <String, int>{};
-    for (final p in _base.where((p) => p.categoria != CategoriaMenu.aderezos)) {
+    for (final p in lista.where((p) => p.categoria != CategoriaMenu.aderezos)) {
       cuenta[p.nombre] = (cuenta[p.nombre] ?? 0) + 1;
     }
     return {
       for (final e in cuenta.entries)
         if (e.value > 1) e.key,
     };
-  }();
+  }
 
   /// Aplica lo que hay en Supabase sobre el menú base. Se empata por categoría + nombre
   /// (y la variante por nombre); lo que no esté en [filas] se queda con su respaldo.
+  /// Los productos creados en la app van después de los de su categoría, en el orden de
+  /// [filas].
   static void actualizar(List<PrecioDb> filas) {
     final porNombre = {for (final f in filas) (f.categoriaDb, f.nombre): f};
-    catalogo.value = List.unmodifiable([
+    final enBase = {for (final p in _base) (p.categoria.db, p.nombre)};
+    final lista = [
       for (final p in _base)
         switch (porNombre[(p.categoria.db, p.nombre)]) {
           final PrecioDb f => p.conDb(f),
           null => p,
         },
-    ]);
+      for (final c in CategoriaMenu.values)
+        // Un combo no funciona sin sus grupos, que solo están en este archivo.
+        if (c != CategoriaMenu.combos)
+          for (final f in filas)
+            if (f.categoriaDb == c.db &&
+                f.precio != null &&
+                !enBase.contains((c.db, f.nombre)))
+              ProductoMenu.deDb(c, f),
+    ];
+    _nombresRepetidos = _repetidosEn(lista);
+    catalogo.value = List.unmodifiable(lista);
   }
 
   static ProductoMenu producto(String id) =>

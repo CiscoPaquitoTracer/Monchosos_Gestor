@@ -20,11 +20,19 @@ class _PantallaInventarioState extends ConsumerState<PantallaInventario> {
   /// null = "Todos".
   CategoriaInsumo? _seccion;
 
-  Future<void> _ajustar(Insumo i, int direccion) async {
-    final delta = await _dialogoAjuste(context, i, direccion);
-    if (delta == null || delta == 0) return;
+  Future<void> _ajustar(Insumo i, _Ajuste ajuste) async {
+    final n = await showDialog<double>(
+      context: context,
+      builder: (_) => _DialogoCantidad(i, ajuste),
+    );
+    if (n == null) return;
+    final repo = ref.read(inventarioRepoProvider);
     await ref.ejecutar(
-      () => ref.read(inventarioRepoProvider).ajustar(i, delta),
+      () => switch (ajuste) {
+        _Ajuste.quitar => repo.ajustar(i, -n),
+        _Ajuste.agregar => repo.ajustar(i, n),
+        _Ajuste.fijar => repo.guardar(i.copyWith(cantidad: n)),
+      },
     );
     ref.read(inventarioProvider.notifier).refrescar();
   }
@@ -60,8 +68,9 @@ class _PantallaInventarioState extends ConsumerState<PantallaInventario> {
               child: _FilaInsumo(
                 insumo: i,
                 onTap: () => _editar(i),
-                onMenos: () => _ajustar(i, -1),
-                onMas: () => _ajustar(i, 1),
+                onMenos: () => _ajustar(i, _Ajuste.quitar),
+                onMas: () => _ajustar(i, _Ajuste.agregar),
+                onCantidad: () => _ajustar(i, _Ajuste.fijar),
               ),
             ),
           );
@@ -117,12 +126,14 @@ class _FilaInsumo extends StatelessWidget {
     required this.onTap,
     required this.onMenos,
     required this.onMas,
+    required this.onCantidad,
   });
 
   final Insumo insumo;
   final VoidCallback onTap;
   final VoidCallback onMenos;
   final VoidCallback onMas;
+  final VoidCallback onCantidad;
 
   @override
   Widget build(BuildContext context) {
@@ -165,6 +176,7 @@ class _FilaInsumo extends StatelessWidget {
             texto: formatearCantidad(i.cantidad, i.unidad),
             onMenos: i.cantidad > 0 ? onMenos : null,
             onMas: onMas,
+            onCantidad: onCantidad,
           ),
         ],
       ),
@@ -172,55 +184,159 @@ class _FilaInsumo extends StatelessWidget {
   }
 }
 
-/// "Hay ahora X", stepper con el delta y "Quedarán Y". No deja quedar en negativo.
-Future<double?> _dialogoAjuste(BuildContext context, Insumo i, int direccion) =>
-    showDialog<double>(
-      context: context,
-      builder: (context) {
-        var delta = i.unidad.paso * direccion;
-        return StatefulBuilder(
-          builder: (context, setState) {
-            final quedan = i.cantidad + delta;
-            final signo = delta > 0 ? '+' : '';
-            return AlertDialog(
-              title: Text(i.nombre),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Hay ahora ${formatearCantidad(i.cantidad, i.unidad)}'),
-                  const SizedBox(height: 16),
-                  SelectorCantidad(
-                    texto: '$signo${formatearCantidad(delta, i.unidad)}',
-                    anchoCantidad: 100,
-                    onMenos: i.cantidad + delta - i.unidad.paso < 0
-                        ? null
-                        : () => setState(() => delta -= i.unidad.paso),
-                    onMas: () => setState(() => delta += i.unidad.paso),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Quedarán ${formatearCantidad(quedan, i.unidad)}',
-                    style: context.textos.titleMedium,
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancelar'),
-                ),
-                FilledButton(
-                  onPressed: delta == 0 || quedan < 0
-                      ? null
-                      : () => Navigator.pop(context, delta),
-                  child: const Text('Guardar'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+enum _Ajuste {
+  quitar('¿Cuánto quitas?'),
+  agregar('¿Cuánto agregas?'),
+  fijar('¿Cuánto hay?');
+
+  const _Ajuste(this.pregunta);
+
+  final String pregunta;
+}
+
+/// Cantidad escrita a mano o con − / +. Regresa lo escrito: cuánto se quita, cuánto se agrega
+/// o cuánto hay en total, según [ajuste]. No deja quedar en negativo.
+class _DialogoCantidad extends StatefulWidget {
+  const _DialogoCantidad(this.insumo, this.ajuste);
+
+  final Insumo insumo;
+  final _Ajuste ajuste;
+
+  @override
+  State<_DialogoCantidad> createState() => _DialogoCantidadState();
+}
+
+class _DialogoCantidadState extends State<_DialogoCantidad> {
+  late final _texto = TextEditingController();
+
+  Insumo get _i => widget.insumo;
+
+  @override
+  void initState() {
+    super.initState();
+    _poner(
+      widget.ajuste == _Ajuste.fijar
+          ? (_i.cantidad < 0 ? 0 : _i.cantidad)
+          : _i.unidad.paso,
     );
+    // Seleccionado: al escribir se reemplaza.
+    _texto.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _texto.text.length,
+    );
+  }
+
+  @override
+  void dispose() {
+    _texto.dispose();
+    super.dispose();
+  }
+
+  double? get _valor => leerCantidad(_texto.text, _i.unidad);
+
+  void _poner(double n) => _texto.text = formatearNumero(n, _i.unidad);
+
+  void _sumar(double n) => setState(() {
+    final nuevo = (_valor ?? 0) + n;
+    _poner(nuevo < 0 ? 0 : nuevo);
+  });
+
+  double _quedan(double valor) => switch (widget.ajuste) {
+    _Ajuste.quitar => _i.cantidad - valor,
+    _Ajuste.agregar => _i.cantidad + valor,
+    _Ajuste.fijar => valor,
+  };
+
+  String? get _error {
+    final v = _valor;
+    if (v == null) {
+      if (_texto.text.trim().isEmpty) return null;
+      return _i.unidad == Unidad.pieza
+          ? 'Escribe un número entero.'
+          : 'Escribe un número válido.';
+    }
+    return widget.ajuste == _Ajuste.quitar && v > _i.cantidad
+        ? 'No hay tanto.'
+        : null;
+  }
+
+  bool get _puedeGuardar {
+    final v = _valor;
+    return v != null && _error == null && _quedan(v) != _i.cantidad;
+  }
+
+  void _guardar() {
+    if (_puedeGuardar) Navigator.pop(context, _valor);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _valor;
+    return AlertDialog(
+      title: Text(_i.nombre),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Hay ahora ${formatearCantidad(_i.cantidad, _i.unidad)}'),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconButton.filledTonal(
+                onPressed: (v ?? 0) > 0 ? () => _sumar(-_i.unidad.paso) : null,
+                icon: const Icon(Icons.remove),
+                tooltip: 'Menos',
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _texto,
+                  autofocus: true,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.numberWithOptions(
+                    decimal: _i.unidad != Unidad.pieza,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: widget.ajuste.pregunta,
+                    suffixText: _i.unidad.abreviatura,
+                    errorText: _error,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _guardar(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                onPressed: () => _sumar(_i.unidad.paso),
+                icon: const Icon(Icons.add),
+                tooltip: 'Más',
+              ),
+            ],
+          ),
+          if (widget.ajuste != _Ajuste.fijar) ...[
+            const SizedBox(height: 16),
+            Text(
+              v == null || _error != null
+                  ? ''
+                  : 'Quedarán ${formatearCantidad(_quedan(v), _i.unidad)}',
+              style: context.textos.titleMedium,
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _puedeGuardar ? _guardar : null,
+          child: const Text('Guardar'),
+        ),
+      ],
+    );
+  }
+}
 
 /// Agregar o editar un insumo. Devuelve true si se guardó o se eliminó.
 class _DialogoInsumo extends ConsumerStatefulWidget {

@@ -32,7 +32,7 @@ La versión de pruebas se compila con `ENTORNO=pruebas` y muestra una franja ama
 | `ci/`, `infra/jenkins/`, `Jenkinsfile` | CI/CD, solo con Jenkins ([guía](docs/CI_SETUP.md)) |
 | `pagina/` | Página de descarga |
 
-La estructura del menú (combos, categorías) está en `lib/datos/menu/menu.dart`; los precios y la disponibilidad vienen de Supabase.
+La estructura del menú (combos, categorías) está en `lib/datos/menu/menu.dart`; los precios, la disponibilidad, las recetas y los productos creados desde la app vienen de Supabase. Los del código se empatan por nombre: no se renombran. Producto y receta se guardan juntos con `guardar_producto` (migración 012).
 
 ## Comandos
 
@@ -60,5 +60,5 @@ flutter test
 ## Pendientes
 
 - Primer release del APK y primer despliegue web (ver `docs/CI_SETUP.md`, pasos 3, 6 y 7).
-- Costos y recetas reales: las recetas actuales son de ejemplo.
+- Costos y recetas reales: las de la base de pruebas son de ejemplo y producción no tiene. Se capturan en la app, en Menú.
 - Captura de compras, corte de caja por turno, e imágenes del menú.
