@@ -544,5 +544,168 @@ BEGIN
 END $$;
 RESET ROLE;
 
+-- 13. Bitácora de auditoría -------------------------------------------------
+-- Un usuario del equipo registra, cambia y borra un gasto: todo queda con su nombre.
+INSERT INTO auth.users (id, email) VALUES ('11111111-1111-1111-1111-111111111111', 'equipo@prueba.com');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","email":"Equipo@Prueba.com","role":"authenticated","app_metadata":{"provider":"google"},"user_metadata":{"email_verified":true}}', true);
+CREATE TEMP TABLE prueba_gasto (id bigint) ON COMMIT DROP;
+GRANT ALL ON prueba_gasto TO authenticated;
+DO $$
+DECLARE g bigint;
+BEGIN
+    INSERT INTO gastos (categoria, monto) VALUES ('otro', 50) RETURNING id INTO g;
+    UPDATE gastos SET monto = 75 WHERE id = g;
+    UPDATE gastos SET monto = 75 WHERE id = g;   -- sin cambios reales: no se registra
+    DELETE FROM gastos WHERE id = g;
+    INSERT INTO prueba_gasto VALUES (g);
+    BEGIN
+        PERFORM 1 FROM interno.bitacora;
+        RAISE EXCEPTION 'La app no debería poder leer la bitácora';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+END $$;
+RESET ROLE;
+
+DO $$
+DECLARE g text := (SELECT id::text FROM prueba_gasto); b record;
+BEGIN
+    ASSERT (SELECT array_agg(operacion ORDER BY id) FROM interno.bitacora
+             WHERE tabla = 'gastos' AND registro_id = g) = ARRAY['alta', 'cambio', 'baja'],
+        'Se registran alta, un solo cambio y baja';
+    SELECT * INTO b FROM interno.bitacora WHERE tabla = 'gastos' AND registro_id = g AND operacion = 'cambio';
+    ASSERT b.usuario_id = '11111111-1111-1111-1111-111111111111' AND b.correo = 'equipo@prueba.com'
+       AND b.rol = 'authenticated' AND b.origen = 'directo', 'Queda quién hizo el cambio';
+    ASSERT b.antes = '{"monto": 50.00}' AND b.despues = '{"monto": 75.00}', 'Solo guarda lo que cambió';
+    ASSERT (SELECT antes ->> 'monto' FROM interno.bitacora
+             WHERE tabla = 'gastos' AND registro_id = g AND operacion = 'baja') = '75.00',
+        'La baja guarda cómo estaba el registro';
+
+    -- Lo que hacen otros triggers (inventario al vender) queda como automático.
+    ASSERT EXISTS (SELECT 1 FROM interno.bitacora WHERE tabla = 'insumos' AND origen = 'automatico'),
+        'El descuento de inventario se marca como automático';
+
+    -- Ni desde el panel se puede alterar.
+    BEGIN
+        UPDATE interno.bitacora SET correo = 'otro@gmail.com' WHERE registro_id = g;
+        RAISE EXCEPTION 'La bitácora no debería poder modificarse';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        DELETE FROM interno.bitacora WHERE registro_id = g;
+        RAISE EXCEPTION 'La bitácora no debería poder borrarse';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    BEGIN
+        TRUNCATE interno.bitacora;
+        RAISE EXCEPTION 'La bitácora no debería poder vaciarse';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+
+    -- Todas las tablas de negocio están auditadas.
+    ASSERT NOT EXISTS (
+        SELECT 1 FROM pg_tables t
+         WHERE t.schemaname = 'public'
+           AND NOT EXISTS (SELECT 1 FROM pg_trigger g
+                            WHERE g.tgrelid = format('public.%I', t.tablename)::regclass
+                              AND g.tgname = 'auditoria')),
+        'Hay tablas sin auditoría';
+    RAISE NOTICE '✔ 13. Bitácora de auditoría';
+END $$;
+
+-- 14. Productos creados en la app y sus insumos ----------------------------
+-- Como lo hace la app: con la sesión de un usuario del equipo.
+SELECT set_config('request.jwt.claims',
+    '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated","email":"equipo@prueba.com","app_metadata":{"provider":"google"},"user_metadata":{"email_verified":true}}', true) \g /dev/null
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE carne bigint; catsup bigint; p bigint; v bigint; ali bigint; v5 bigint; v10 bigint; antes int;
+BEGIN
+    carne  := guardar_insumo('{"nombre":"Carne prueba 14","categoria":"carnes","unidad":"kg","cantidad":10}');
+    catsup := guardar_insumo('{"nombre":"Catsup prueba 14","categoria":"aderezos","unidad":"pieza","cantidad":100}');
+
+    p := guardar_producto(jsonb_build_object('categoria', 'Burgers', 'nombre', ' Prueba 14 ', 'precio', 80,
+        'receta', jsonb_build_array(jsonb_build_object('insumo_id', carne, 'cantidad', 0.150),
+                                    jsonb_build_object('insumo_id', catsup, 'cantidad', 2))));
+    ASSERT (SELECT nombre = 'Prueba 14' AND precio = 80 AND activo FROM productos WHERE id = p), 'Se crea el producto';
+
+    v := guardar_venta('{"renglones":[{"categoria":"Burgers","producto":"Prueba 14","cantidad":3,"precio_unitario":80}]}');
+    ASSERT pg_temp.stock('Carne prueba 14') = 9.550 AND pg_temp.stock('Catsup prueba 14') = 94,
+        'Vender 3 descuenta 450 g de carne y 6 sobres';
+
+    -- Cambiar la receta no altera lo ya vendido; lo nuevo usa la receta nueva.
+    PERFORM guardar_producto(jsonb_build_object('id', p, 'precio', 85, 'activo', true,
+        'receta', jsonb_build_array(jsonb_build_object('insumo_id', catsup, 'cantidad', 1))));
+    ASSERT (SELECT nombre = 'Prueba 14' AND precio = 85 FROM productos WHERE id = p), 'Sin "nombre" se conserva';
+    ASSERT pg_temp.stock('Catsup prueba 14') = 94, 'Lo vendido no cambia';
+    PERFORM guardar_venta('{"renglones":[{"categoria":"Burgers","producto":"Prueba 14","cantidad":1,"precio_unitario":85}]}');
+    ASSERT pg_temp.stock('Carne prueba 14') = 9.550 AND pg_temp.stock('Catsup prueba 14') = 93, 'Usa la receta nueva';
+
+    -- Cancelar devuelve exactamente lo que se descontó.
+    UPDATE ventas SET estado = 'cancelada' WHERE id = v;
+    ASSERT pg_temp.stock('Carne prueba 14') = 10 AND pg_temp.stock('Catsup prueba 14') = 99, 'Cancelar devuelve los insumos';
+
+    -- Sin "receta" no se toca la que había.
+    PERFORM guardar_producto(jsonb_build_object('id', p, 'precio', 90));
+    ASSERT (SELECT count(*) FROM recetas WHERE producto_id = p) = 1, 'Sin "receta" se conserva';
+
+    -- Tamaños: cambiar uno no afecta al otro, aunque la receta fuera común a los dos.
+    ali := pg_temp.prod('Alitas', 'Alitas');
+    SELECT id INTO v5  FROM variantes WHERE producto_id = ali AND nombre = '5 piezas';
+    SELECT id INTO v10 FROM variantes WHERE producto_id = ali AND nombre = '10 piezas';
+    DELETE FROM recetas WHERE producto_id = ali;
+    INSERT INTO recetas (producto_id, insumo_id, cantidad) VALUES (ali, catsup, 1);
+    PERFORM guardar_producto(jsonb_build_object('id', ali, 'variante_id', v5, 'precio', 75,
+        'receta', jsonb_build_array(jsonb_build_object('insumo_id', carne, 'cantidad', 0.350))));
+    ASSERT (SELECT array_agg(insumo_id) FROM recetas WHERE producto_id = ali AND variante_id = v5) = ARRAY[carne],
+        'El tamaño editado queda con su receta';
+    ASSERT (SELECT array_agg(insumo_id) FROM recetas WHERE producto_id = ali AND variante_id = v10) = ARRAY[catsup],
+        'El otro tamaño conserva la suya';
+    ASSERT NOT EXISTS (SELECT 1 FROM recetas WHERE producto_id = ali AND variante_id IS NULL), 'Ya no hay receta común';
+
+    -- Lo que no se permite.
+    antes := (SELECT count(*) FROM productos);
+    BEGIN
+        PERFORM guardar_producto('{"categoria":"Burgers","nombre":"Prueba 14","precio":50}');
+        RAISE EXCEPTION 'Debió fallar';
+    EXCEPTION WHEN raise_exception THEN
+        ASSERT SQLERRM LIKE 'Ya existe un producto%', SQLERRM;
+    END;
+    BEGIN
+        PERFORM guardar_producto('{"categoria":"Combos","nombre":"X","precio":50}');
+        RAISE EXCEPTION 'Debió fallar';
+    EXCEPTION WHEN raise_exception THEN
+        ASSERT SQLERRM LIKE 'No se pueden crear%', SQLERRM;
+    END;
+    BEGIN
+        PERFORM guardar_producto('{"categoria":"Burgers","nombre":"X","precio":0}');
+        RAISE EXCEPTION 'Debió fallar';
+    EXCEPTION WHEN raise_exception THEN
+        ASSERT SQLERRM LIKE 'El precio%', SQLERRM;
+    END;
+    -- Si la receta está mal, tampoco se crea el producto.
+    BEGIN
+        PERFORM guardar_producto('{"categoria":"Burgers","nombre":"X","precio":50,"receta":[{"insumo_id":-1,"cantidad":1}]}');
+        RAISE EXCEPTION 'Debió fallar';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    ASSERT (SELECT count(*) FROM productos) = antes, 'Nada quedó a medias';
+
+    -- Un producto con ventas no se borra; uno sin ventas, sí.
+    BEGIN
+        DELETE FROM productos WHERE id = p;
+        RAISE EXCEPTION 'Debió fallar';
+    EXCEPTION WHEN foreign_key_violation THEN NULL;
+    END;
+    p := guardar_producto('{"categoria":"Papas","nombre":"Prueba 14 sin ventas","precio":50}');
+    DELETE FROM productos WHERE id = p;
+    ASSERT NOT EXISTS (SELECT 1 FROM productos WHERE id = p), 'Sin ventas se puede borrar';
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+    ASSERT NOT has_function_privilege('anon', 'guardar_producto(jsonb)', 'execute'), 'Sin sesión no se crean productos';
+    RAISE NOTICE '✔ 14. Productos creados en la app y sus insumos';
+END $$;
+
 ROLLBACK;
 \echo 'Todas las pruebas pasaron ✅'

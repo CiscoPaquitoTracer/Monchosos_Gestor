@@ -27,8 +27,7 @@ pipeline {
         GRADLE_USER_HOME = "${CACHES}/gradle"
         GRADLE_OPTS = '-Dorg.gradle.daemon=false'
         REPO = 'CiscoPaquitoTracer/Monchosos_Gestor'
-        // Primera versión Flutter: 2.0.N con build-number > 8 (la última Kotlin fue la v1.0.8,
-        // versionCode 8), para que se instale encima como actualización.
+        // Versiones Flutter: 2.0.N con build-number 100 + N (la última Kotlin fue la v1.0.8).
         BUILD_NAME = "2.0.${BUILD_NUMBER}"
         BUILD_NUMBER_APP = "${100 + (BUILD_NUMBER as int)}"
         GITLEAKS_IMAGEN = 'zricethezav/gitleaks:v8.30.1'
@@ -48,15 +47,17 @@ pipeline {
             steps {
                 // env.json (ignorado por git): la app no arranca sin él, también en debug.
                 // La llave publishable no es secreta (la seguridad la da RLS), pero no se versiona.
+                // main usa la base de producción; los PRs, la de pruebas (con la franja "PRUEBAS").
                 withCredentials([
                     string(credentialsId: 'google-web-client-id', variable: 'GOOGLE_WEB_CLIENT_ID'),
-                    string(credentialsId: 'supabase-url', variable: 'SUPABASE_URL'),
-                    string(credentialsId: 'supabase-publishable-key', variable: 'SUPABASE_PUBLISHABLE_KEY'),
+                    string(credentialsId: esProduccion() ? 'supabase-url' : 'supabase-url-pruebas', variable: 'SUPABASE_URL'),
+                    string(credentialsId: esProduccion() ? 'supabase-publishable-key' : 'supabase-publishable-key-pruebas', variable: 'SUPABASE_PUBLISHABLE_KEY'),
                 ]) {
                     sh '''
                         set -eu
                         mkdir -p "$HOME" "$PUB_CACHE" "$GRADLE_USER_HOME"
-                        printf '{"SUPABASE_URL": "%s", "SUPABASE_PUBLISHABLE_KEY": "%s", "GOOGLE_WEB_CLIENT_ID": "%s", "GOOGLE_IOS_CLIENT_ID": ""}' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$GOOGLE_WEB_CLIENT_ID" > env.json
+                        if [ "$BRANCH_NAME" = main ]; then ENTORNO=; else ENTORNO=pruebas; fi
+                        printf '{"SUPABASE_URL": "%s", "SUPABASE_PUBLISHABLE_KEY": "%s", "GOOGLE_WEB_CLIENT_ID": "%s", "GOOGLE_IOS_CLIENT_ID": "", "ENTORNO": "%s"}' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" "$GOOGLE_WEB_CLIENT_ID" "$ENTORNO" > env.json
                     '''
                 }
                 // Memoria de Gradle en CI. La plantilla de Flutter (android/gradle.properties) pide
@@ -151,7 +152,7 @@ pipeline {
                     string(credentialsId: 'key-alias', variable: 'KEY_ALIAS'),
                     string(credentialsId: 'key-password', variable: 'KEY_PASSWORD'),
                 ]) {
-                    // La MISMA llave que la app Kotlin: si cambia, los teléfonos no aceptan la actualización.
+                    // Siempre la misma llave: si cambia, los teléfonos no aceptan la actualización.
                     sh '''
                         set -eu
                         printf 'storeFile=%s\\nstorePassword=%s\\nkeyAlias=%s\\nkeyPassword=%s\\n' "$KEYSTORE_FILE" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
@@ -220,6 +221,11 @@ pipeline {
             }
         }
     }
+}
+
+/** true en main: única rama que usa la base de datos de producción. */
+def esProduccion() {
+    return env.BRANCH_NAME == 'main'
 }
 
 /** true si la credencial de la llave de release existe en Jenkins; si no, lo avisa en el log. */

@@ -16,7 +16,7 @@ GitHub ◄── Jenkins revisa cada 5 min ── Jenkins (infra/jenkins, Docker
 
 | Etapa | Cuándo | Qué hace |
 |---|---|---|
-| Configuración | Siempre | Genera `env.json` desde las credenciales (la app no arranca sin él) |
+| Configuración | Siempre | Genera `env.json` desde las credenciales (la app no arranca sin él). `main` usa la base de producción; los PRs, la de pruebas |
 | Dependencias | Siempre | `flutter pub get` |
 | Análisis | Siempre | `dart format --set-exit-if-changed` y `flutter analyze` |
 | Pruebas | Siempre | `flutter test` |
@@ -70,20 +70,22 @@ En **Manage Jenkins → Credentials → System → Global credentials → Add Cr
 
 | ID | Tipo | Contenido |
 |---|---|---|
-| `android-keystore` | Secret file | El `.jks` de la llave de release (**la misma** de la app Kotlin) |
+| `android-keystore` | Secret file | El `.jks` de la llave de release (`monchosos-release.jks`) |
 | `keystore-password` | Secret text | Contraseña del keystore |
 | `key-alias` | Secret text | `monchosos` |
 | `key-password` | Secret text | Contraseña de la llave |
 | `google-web-client-id` | Secret text | ID de cliente web de Google (`…apps.googleusercontent.com`) |
-| `supabase-url` | Secret text | `https://<proyecto>.supabase.co` |
-| `supabase-publishable-key` | Secret text | Llave `sb_publishable_…`. **Nunca** la `service_role`/`secret` |
+| `supabase-url` | Secret text | `https://<proyecto>.supabase.co` de **producción** |
+| `supabase-publishable-key` | Secret text | Llave `sb_publishable_…` de **producción**. **Nunca** la `service_role`/`secret` |
+| `supabase-url-pruebas` | Secret text | `https://<proyecto>.supabase.co` de **pruebas** |
+| `supabase-publishable-key-pruebas` | Secret text | Llave `sb_publishable_…` de **pruebas** |
 | `github-token` | Username with password | Usuario de GitHub + token con **Contents: Read and write** en este repo |
 | `cloudflare-api-token` | Secret text | Token de Cloudflare con permiso **Cloudflare Pages: Edit** (ver paso 6) |
 | `cloudflare-account-id` | Secret text | *Account ID* de Cloudflare (ver paso 6) |
 
 - Si `github-token` es un token *fine-grained*, agrégale el repo `Monchosos_Gestor` en GitHub → Settings → Developer settings → Personal access tokens. Sin eso, Jenkins no ve el repo, no manda el check a los PRs y no puede crear releases.
 - Mientras no exista `android-keystore`, el build de `main` **omite** el release (lo avisa en el log) y queda en verde.
-- **La llave tiene que ser la misma de la app Kotlin.** Si cambia, los teléfonos no aceptan la actualización.
+- **La llave no debe cambiar:** si cambia, los teléfonos no aceptan la actualización y hay que desinstalar. Ya pasó una vez: la de la app Kotlin se perdió, así que quien tenga la 1.0.8 o anterior desinstala una vez para instalar la 2.0. Guarda una copia del `.jks` y su contraseña fuera de Jenkins.
 
 ## 4. Crear el job `monchosos-flutter`
 
@@ -99,7 +101,7 @@ docker compose restart jenkins
 
 En una instalación nueva, la imagen lo copia sola la primera vez.
 
-El job de Kotlin (`monchosos`) y este comparten el único ejecutor y hacen fila. Cuando se retire el proyecto Kotlin, borra su job.
+Si también está el job de Kotlin (`monchosos`), los dos comparten el único ejecutor y hacen fila.
 
 ## 5. Reglas de ramas en GitHub
 
@@ -132,14 +134,24 @@ La web vive en una cuenta de Cloudflare, no en el repo, para que el negocio pued
 
 En web el login no usa el SDK de Google: Supabase redirige a Google y regresa a la página. Hay que permitirlo:
 
-1. **Supabase → Authentication → URL Configuration → Redirect URLs:** agrega
-   - `https://monchosos.pages.dev/app/` (producción),
-   - `https://*.monchosos.pages.dev/**` (las URLs de prueba de cada PR),
-   - `http://localhost:8099/` (para probar en la laptop).
+1. **Supabase → Authentication → URL Configuration → Redirect URLs:**
+   - en la base de **producción**, `https://monchosos.pages.dev/**`;
+   - en la base de **pruebas**, `https://*.monchosos.pages.dev/**` (la página de pruebas y la de cada PR) y `http://localhost:8099/` (para probar en la laptop).
 2. **Supabase → Authentication → Providers → Google:** el *Client ID* (cliente web) ya está; para este flujo también necesita el **Client Secret** de ese mismo cliente web de Google Cloud.
-3. **Google Cloud → Clientes → el cliente "Aplicación web" → URIs de redireccionamiento autorizados:** debe estar `https://<ref-del-proyecto>.supabase.co/auth/v1/callback`.
+3. **Google Cloud → Clientes → el cliente "Aplicación web" → URIs de redireccionamiento autorizados:** debe estar `https://<ref-del-proyecto>.supabase.co/auth/v1/callback` de **las dos** bases.
 
 El APK de Android sigue usando el login nativo y no necesita nada de esto.
+
+### Actualizar la página de pruebas a mano
+
+`https://pruebas.monchosos.pages.dev/app/` es una dirección fija que no publica Jenkins. Desde la laptop, en Git Bash, con `env.pruebas.json` (copia de `env.example.json` con los valores de pruebas) y sesión en `wrangler login`:
+
+```bash
+MSYS_NO_PATHCONV=1 flutter build web --release --base-href /app/ --dart-define-from-file=env.pruebas.json
+rm -rf .sitio-web && cp -r pagina .sitio-web && cp -r build/web .sitio-web/app
+npx wrangler@4.157.0 pages deploy .sitio-web --project-name=monchosos --branch=pruebas --commit-dirty=true
+rm -rf .sitio-web
+```
 
 ## 8. Solución de problemas
 
@@ -153,6 +165,7 @@ El APK de Android sigue usando el login nativo y no necesita nada de esto.
 | La etapa Base de datos no conecta | Desde el contenedor de build la base está en `host.docker.internal:54322`, no en `127.0.0.1` |
 | El PR se queda esperando el check | Jenkins apagado, `github-token` sin acceso al repo, o el nombre del check en la regla no coincide |
 | El release no inicia sesión con Google | Falta registrar el SHA-1 de la llave en Google Cloud |
+| Al volver de Google sale `Unable to exchange external code` | El *Client Secret* de Google en Supabase no es válido: crea uno nuevo en el cliente web y pégalo en las dos bases |
 | El release no se conecta a Supabase | Faltan `supabase-url` o `supabase-publishable-key` |
 | En la PWA, Google dice `redirect_uri_mismatch` o regresa sin sesión | Falta el paso 7 (Redirect URLs en Supabase, Client Secret o el callback en Google Cloud) |
 | Desplegar web: `Authentication error` | El token no tiene **Cloudflare Pages: Edit** o `cloudflare-account-id` no es de esa cuenta |

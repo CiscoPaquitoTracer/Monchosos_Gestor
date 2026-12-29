@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,6 +8,7 @@ import 'datos/formato.dart';
 import 'estado/proveedores.dart';
 import 'remoto/config.dart';
 import 'ui/comun/componentes.dart';
+import 'ui/comun/franja_pruebas.dart';
 import 'ui/login/login.dart';
 import 'ui/principal.dart';
 import 'ui/tema.dart';
@@ -46,6 +46,9 @@ class MonchososApp extends StatelessWidget {
     locale: const Locale('es', 'MX'),
     supportedLocales: const [Locale('es', 'MX')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    builder: Config.esPruebas
+        ? (_, child) => FranjaPruebas(child: child!)
+        : null,
     home: Config.completa ? const _SegunSesion() : const _SinConfiguracion(),
   );
 }

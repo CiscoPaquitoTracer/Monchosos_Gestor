@@ -108,6 +108,14 @@ String formatearNumero(double cantidad, Unidad unidad) {
   return t == '-0' ? '0' : t;
 }
 
+/// "2.5", "2,5", "40" → cantidad; null si no es válida (negativa, o piezas con decimales).
+double? leerCantidad(String texto, Unidad unidad) {
+  final n = double.tryParse(texto.trim().replaceAll(',', '.'));
+  if (n == null || !n.isFinite || n < 0) return null;
+  if (unidad == Unidad.pieza && n % 1 != 0) return null;
+  return (n * 1000).round() / 1000;
+}
+
 /// Lo que el usuario escribe en el formulario de insumo, todavía como texto.
 class FormularioInsumo {
   const FormularioInsumo({

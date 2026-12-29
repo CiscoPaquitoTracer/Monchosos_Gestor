@@ -7,8 +7,8 @@ plugins {
 }
 
 // Firma de release: android/key.properties (ignorado) apunta a la llave monchosos-release.jks.
-// En Jenkins se genera desde las credenciales. Debe ser SIEMPRE la misma llave que la app Kotlin,
-// o los teléfonos no aceptan la actualización.
+// En Jenkins se genera desde las credenciales. Debe ser SIEMPRE la misma llave,
+// o los teléfonos no aceptan la actualización (la de la app Kotlin se perdió; esta es otra).
 val llaveProps = Properties().apply {
     val archivo = rootProject.file("key.properties")
     if (archivo.exists()) archivo.inputStream().use { load(it) }
@@ -28,7 +28,7 @@ android {
     }
 
     defaultConfig {
-        // Mismo id que la app Kotlin: así la versión Flutter se instala encima como actualización.
+        // Mismo id que la app Kotlin. Como la firma es otra, la 1.0.8 o anterior se desinstala una vez.
         applicationId = "com.monchosos.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.

@@ -1,8 +1,11 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../datos/errores.dart';
 import '../datos/formato.dart';
+import '../datos/gastos/gasto.dart';
 import '../datos/inventario/insumo.dart';
 import '../datos/menu/menu.dart';
+import '../datos/menu/receta.dart';
 import '../datos/pedidos/pedido.dart';
 import '../datos/pronostico/pronostico.dart';
 import '../datos/resumen/resumen.dart';
@@ -12,7 +15,7 @@ import '../datos/resumen/resumen.dart';
 
 typedef Fila = Map<String, dynamic>;
 
-/// Precios y disponibilidad del menú. Cada cambio de precio queda en historial_precios
+/// Menú: precios, disponibilidad, productos creados en la app y los insumos de cada uno. Cada cambio de precio queda en historial_precios
 /// (trigger) y los pedidos ya hechos conservan su precio.
 class MenuRepositorio {
   const MenuRepositorio(this._db);
@@ -23,8 +26,11 @@ class MenuRepositorio {
     final filas = await _db
         .from('productos')
         .select(
-          'id, nombre, precio, activo, categorias_menu(nombre), variantes(id, nombre, precio, activo)',
-        );
+          'id, nombre, descripcion, precio, activo, categorias_menu(nombre), '
+          'variantes(id, nombre, precio, activo), recetas(variante_id)',
+        )
+        .order('orden', ascending: true)
+        .order('id', ascending: true);
     Menu.actualizar([
       for (final f in filas)
         PrecioDb(
@@ -33,6 +39,11 @@ class MenuRepositorio {
           nombre: f['nombre'] as String,
           precio: f['precio'] == null ? null : aCentavos(numeroDe(f['precio'])),
           activo: f['activo'] as bool? ?? true,
+          descripcion: f['descripcion'] as String? ?? '',
+          conReceta: {
+            for (final r in (f['recetas'] as List? ?? const []).cast<Map>())
+              (r['variante_id'] as num?)?.toInt() ?? 0,
+          },
           variantes: [
             for (final v in (f['variantes'] as List? ?? const []).cast<Map>())
               VarianteDb(
@@ -46,22 +57,91 @@ class MenuRepositorio {
     ]);
   }
 
-  /// Cambia precio y disponibilidad del producto, o de [variante] si se vende por tamaño.
+  /// Insumos que gasta el producto, o [variante] si se vende por tamaño (incluye los que
+  /// son comunes a todos los tamaños). Los insumos eliminados no aparecen.
+  Future<List<Ingrediente>> receta(
+    ProductoMenu producto,
+    Variante? variante,
+  ) async {
+    final filas = await _db
+        .from('recetas')
+        .select('variante_id, cantidad, insumos!inner(*)')
+        .eq('producto_id', _idDe(producto.dbId))
+        .eq('insumos.activo', true)
+        .order('id', ascending: true);
+    final porInsumo = <int, Ingrediente>{};
+    for (final f in filas) {
+      final v = (f['variante_id'] as num?)?.toInt();
+      if (v != null && v != variante?.dbId) continue;
+      final insumo = Insumo.desdeFila(f['insumos'] as Fila);
+      final antes = porInsumo[insumo.id]?.cantidad ?? 0;
+      porInsumo[insumo.id] = Ingrediente(
+        insumo,
+        antes + numeroDe(f['cantidad']),
+      );
+    }
+    return porInsumo.values.toList();
+  }
+
+  /// Crea un producto con sus insumos.
+  Future<void> crear({
+    required CategoriaMenu categoria,
+    required String nombre,
+    required String descripcion,
+    required int centavos,
+    required bool disponible,
+    required List<Ingrediente> receta,
+  }) => _guardar({
+    'categoria': categoria.db,
+    'nombre': nombre,
+    'descripcion': descripcion,
+    'precio': aPesos(centavos),
+    'activo': disponible,
+    'receta': _aJson(receta),
+  });
+
+  /// Cambia el producto, o [variante] si se vende por tamaño. [nombre] y [descripcion] solo
+  /// se mandan en los productos creados en la app.
   Future<void> guardar(
     ProductoMenu producto,
     Variante? variante, {
     required int centavos,
     required bool disponible,
-  }) async {
-    if (centavos <= 0) throw StateError('El precio debe ser mayor a 0.');
-    final tabla = variante != null ? 'variantes' : 'productos';
-    final id = _idDe(variante?.dbId ?? producto.dbId);
-    await _db
-        .from(tabla)
-        .update({'precio': aPesos(centavos), 'activo': disponible})
-        .eq('id', id);
+    required List<Ingrediente> receta,
+    String? nombre,
+    String? descripcion,
+  }) => _guardar({
+    'id': _idDe(producto.dbId),
+    if (variante != null) 'variante_id': _idDe(variante.dbId),
+    'nombre': ?nombre,
+    'descripcion': ?descripcion,
+    'precio': aPesos(centavos),
+    'activo': disponible,
+    'receta': _aJson(receta),
+  });
+
+  /// Solo se puede borrar si nunca se ha vendido: las ventas viejas lo necesitan.
+  Future<void> eliminar(ProductoMenu producto) async {
+    try {
+      await _db.from('productos').delete().eq('id', _idDe(producto.dbId));
+    } on PostgrestException catch (e) {
+      if (e.code != '23503') rethrow;
+      throw const ErrorValidacion(
+        'Ya tiene ventas y no se puede eliminar. Apaga "Disponible" para que no aparezca '
+        'al tomar pedidos.',
+      );
+    }
     await refrescar();
   }
+
+  Future<void> _guardar(Map<String, dynamic> datos) async {
+    await _db.rpc('guardar_producto', params: {'datos': datos});
+    await refrescar();
+  }
+
+  static List<Map<String, dynamic>> _aJson(List<Ingrediente> receta) => [
+    for (final i in receta) {'insumo_id': i.insumo.id, 'cantidad': i.cantidad},
+  ];
 
   /// dbId = 0: el menú aún no se cargó de Supabase y no se edita a ciegas.
   int _idDe(int dbId) {
@@ -345,4 +425,37 @@ class ResumenRepositorio {
     );
     return Resumen.desdeJson((j as Map).cast<String, dynamic>());
   }
+}
+
+/// Gastos (tabla gastos). Quién registró cada uno lo pone la base de datos (registrado_por)
+/// y la bitácora de auditoría guarda cada cambio (migración 011).
+class GastosRepositorio {
+  const GastosRepositorio(this._db, this._resumen);
+
+  final SupabaseClient _db;
+  final ResumenRepositorio _resumen;
+
+  /// [mes] = cualquier día del mes. Lo cobrado sale del mismo cálculo que el Resumen.
+  Future<BalanceGastos> delMes(DateTime mes) async {
+    final desde = DateTime(mes.year, mes.month);
+    final hasta = DateTime(mes.year, mes.month + 1);
+    final gastos = _db
+        .from('gastos')
+        .select('id, fecha, categoria, descripcion, monto, metodo_pago')
+        .gte('fecha', desde.toUtc().toIso8601String())
+        .lt('fecha', hasta.toUtc().toIso8601String())
+        .order('fecha', ascending: false)
+        .order('id', ascending: false);
+    final (filas, resumen) = await (gastos, _resumen.delMes(desde)).wait;
+    return BalanceGastos(
+      cobrado: resumen.cobrado,
+      gastos: [for (final f in filas) Gasto.desdeFila(f)],
+    );
+  }
+
+  Future<void> guardar(Gasto g) => g.id == 0
+      ? _db.from('gastos').insert(g.aFila())
+      : _db.from('gastos').update(g.aFila()).eq('id', g.id);
+
+  Future<void> eliminar(Gasto g) => _db.from('gastos').delete().eq('id', g.id);
 }

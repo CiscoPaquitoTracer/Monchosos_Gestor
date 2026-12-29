@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../datos/formato.dart';
 import '../../estado/proveedores.dart';
 import '../tema.dart';
 
@@ -19,6 +20,8 @@ class Centrado extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topCenter,
+    // Del alto de su contenido: sin esto, en la barra de abajo se estira a toda la pantalla.
+    heightFactor: 1,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: anchoMaximo),
       child: child,
@@ -183,13 +186,14 @@ class FilaMonto extends StatelessWidget {
 }
 
 /// Botones − / + con la cantidad en medio, de ancho fijo (76 dp) para que queden alineados
-/// en todas las filas.
+/// en todas las filas. Con [onCantidad] el número se puede tocar para escribirlo.
 class SelectorCantidad extends StatelessWidget {
   const SelectorCantidad({
     super.key,
     required this.texto,
     required this.onMenos,
     required this.onMas,
+    this.onCantidad,
     this.iconoMenos = Icons.remove,
     this.anchoCantidad = 76,
   });
@@ -197,6 +201,7 @@ class SelectorCantidad extends StatelessWidget {
   final String texto;
   final VoidCallback? onMenos;
   final VoidCallback? onMas;
+  final VoidCallback? onCantidad;
   final IconData iconoMenos;
   final double anchoCantidad;
 
@@ -211,18 +216,70 @@ class SelectorCantidad extends StatelessWidget {
       ),
       SizedBox(
         width: anchoCantidad,
-        child: Text(
-          texto,
-          textAlign: TextAlign.center,
-          style: context.textos.titleMedium,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: onCantidad == null
+            ? _numero(context)
+            : Tooltip(
+                message: 'Escribir la cantidad',
+                child: InkWell(
+                  onTap: onCantidad,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: _numero(context),
+                  ),
+                ),
+              ),
       ),
       IconButton.filledTonal(
         onPressed: onMas,
         icon: const Icon(Icons.add),
         tooltip: 'Más',
+      ),
+    ],
+  );
+
+  Widget _numero(BuildContext context) => Text(
+    texto,
+    textAlign: TextAlign.center,
+    // Subrayado punteado: se nota que se puede tocar.
+    style: context.textos.titleMedium?.copyWith(
+      decoration: onCantidad == null ? null : TextDecoration.underline,
+      decorationStyle: TextDecorationStyle.dotted,
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
+}
+
+/// ◀ Octubre 2026 ▶. No pasa del mes en curso.
+class SelectorMes extends StatelessWidget {
+  const SelectorMes({super.key, required this.mes, required this.onCambiar});
+
+  /// Primer día del mes que se ve.
+  final DateTime mes;
+  final ValueChanged<DateTime> onCambiar;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      IconButton(
+        tooltip: 'Mes anterior',
+        onPressed: () => onCambiar(DateTime(mes.year, mes.month - 1)),
+        icon: const Icon(Icons.keyboard_arrow_left),
+      ),
+      Expanded(
+        child: Text(
+          formatearMes(mes),
+          textAlign: TextAlign.center,
+          style: context.textos.titleMedium,
+        ),
+      ),
+      IconButton(
+        tooltip: 'Mes siguiente',
+        onPressed: esMesActual(mes)
+            ? null
+            : () => onCambiar(DateTime(mes.year, mes.month + 1)),
+        icon: const Icon(Icons.keyboard_arrow_right),
       ),
     ],
   );

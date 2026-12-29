@@ -21,6 +21,12 @@ abstract final class Config {
     'GOOGLE_IOS_CLIENT_ID',
   );
 
+  /// "pruebas" en la versión de pruebas (otra base de datos y una franja que lo avisa).
+  /// Vacío = producción.
+  static const entorno = String.fromEnvironment('ENTORNO');
+
+  static const esPruebas = entorno == 'pruebas';
+
   static bool get completa =>
       supabaseUrl.isNotEmpty &&
       supabaseLlave.isNotEmpty &&

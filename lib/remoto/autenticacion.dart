@@ -31,7 +31,13 @@ class Usuario {
       : String.fromCharCode(nombre.runes.first).toUpperCase();
 }
 
-/// Resultado de "Iniciar sesión con Google": null = éxito o cancelado; texto = error.
+/// Google también cancela solo, sin decir por qué, cuando la firma del APK (SHA-1) no está
+/// registrada en Google Cloud: no hay forma de distinguirlo de que el usuario cancele.
+const _mensajeCancelado =
+    'Se canceló el inicio de sesión. Si elegiste una cuenta y aun así no entró, esta versión '
+    'de la app no está autorizada en Google: instala el APK de la página de descargas.';
+
+/// Resultado de "Iniciar sesión con Google": null = éxito; texto = mensaje para mostrar.
 typedef ResultadoLogin = String?;
 
 /// Botón "Iniciar sesión con Google" → Supabase Auth.
@@ -79,7 +85,7 @@ class Autenticacion {
       idToken = token;
     } on GoogleSignInException catch (e) {
       return switch (e.code) {
-        GoogleSignInExceptionCode.canceled => null,
+        GoogleSignInExceptionCode.canceled => _mensajeCancelado,
         GoogleSignInExceptionCode.interrupted => null,
         GoogleSignInExceptionCode.clientConfigurationError =>
           'La configuración de Google no es válida para esta versión de la app '
